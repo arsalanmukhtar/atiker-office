@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atiker — Sandhausen Office</title>
+
+    <!-- CesiumJS -->
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.115/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.115/Build/Cesium/Widgets/widgets.css"
+        rel="stylesheet" />
+
+    <!-- Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=DM+Mono:wght@300;400&display=swap"
+        rel="stylesheet" />
+
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --gold: #c9a96e;
+            --gold-lt: #e8d5a3;
+            --dark: #0b0a08;
+            --panel: rgba(11, 10, 8, 0.82);
+            --border: rgba(201, 169, 110, 0.25);
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            background: var(--dark);
+            font-family: 'DM Mono', monospace;
+            overflow: hidden;
+        }
+
+        #cesiumContainer {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        /* ── Cesium toolbar/credits cleanup ───────────────────── */
+        .cesium-viewer-toolbar,
+        .cesium-viewer-animationContainer,
+        .cesium-viewer-timelineContainer,
+        .cesium-viewer-bottom {
+            display: none !important;
+        }
+
+        .cesium-credit-logoContainer {
+            display: none !important;
+        }
+
+        .cesium-widget-credits {
+            display: none !important;
+        }
+
+        /* ── Intro overlay ─────────────────────────────────────── */
+        #intro {
+            position: fixed;
+            inset: 0;
+            background: var(--dark);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            transition: opacity 0.8s ease;
+        }
+
+        #intro.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #intro h1 {
+            font-family: 'Cormorant Garamond', serif;
+            font-weight: 300;
+            font-size: clamp(2rem, 5vw, 3.8rem);
+            color: var(--gold-lt);
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            margin-bottom: 0.3em;
+        }
+
+        #intro .sub {
+            font-size: 0.72rem;
+            color: var(--gold);
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            margin-bottom: 3rem;
+        }
+
+        #btnStart {
+            background: transparent;
+            border: 1px solid var(--gold);
+            color: var(--gold-lt);
+            font-family: 'DM Mono', monospace;
+            font-size: 0.7rem;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            padding: 0.9rem 2.4rem;
+            cursor: pointer;
+            transition: background 0.25s, color 0.25s;
+        }
+
+        #btnStart:hover {
+            background: var(--gold);
+            color: var(--dark);
+        }
+
+        /* ── HUD ───────────────────────────────────────────────── */
+        #hud {
+            position: fixed;
+            bottom: 2rem;
+            left: 2rem;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            padding: 1.2rem 1.6rem;
+            backdrop-filter: blur(12px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.6s ease;
+            min-width: 220px;
+        }
+
+        #hud.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #hud .hud-label {
+            font-size: 0.58rem;
+            letter-spacing: 0.25em;
+            color: var(--gold);
+            text-transform: uppercase;
+            margin-bottom: 0.3rem;
+        }
+
+        #hud .hud-name {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1.15rem;
+            font-weight: 300;
+            color: var(--gold-lt);
+            margin-bottom: 0.6rem;
+        }
+
+        #hud .hud-coords {
+            font-size: 0.62rem;
+            color: rgba(201, 169, 110, 0.6);
+            letter-spacing: 0.12em;
+        }
+
+        #hud .hud-divider {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 0.8rem 0;
+        }
+
+        /* ── Progress label ────────────────────────────────────── */
+        #progress {
+            position: fixed;
+            top: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.6rem;
+            letter-spacing: 0.3em;
+            color: var(--gold);
+            text-transform: uppercase;
+            opacity: 0;
+            transition: opacity 0.4s;
+            pointer-events: none;
+            text-align: center;
+        }
+
+        #progress.visible {
+            opacity: 1;
+        }
+
+        /* ── Buildings toggle ──────────────────────────────────── */
+        #btnBuildings {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            color: var(--gold-lt);
+            font-family: 'DM Mono', monospace;
+            font-size: 0.62rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            padding: 0.7rem 1.2rem;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s, background 0.2s;
+        }
+
+        #btnBuildings.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #btnBuildings:hover {
+            background: rgba(11, 10, 8, 0.95);
+            border-color: var(--gold);
+            color: var(--gold-lt);
+        }
+
+        /* ── 3D Tiles status notice ────────────────────────────── */
+        #tilesNotice {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            padding: 0.9rem 1.2rem;
+            backdrop-filter: blur(12px);
+            font-size: 0.6rem;
+            color: var(--gold);
+            letter-spacing: 0.12em;
+            line-height: 1.7;
+            max-width: 280px;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        #tilesNotice.visible {
+            opacity: 1;
+        }
+
+        #tilesNotice a {
+            color: var(--gold-lt);
+        }
+
+        /* ── Building popup ────────────────────────────────────── */
+        #buildingPopup {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(14px);
+            padding: 1.2rem 1.4rem 1rem;
+            min-width: 240px;
+            max-width: 300px;
+            max-height: 70vh;
+            overflow-y: auto;
+            display: none;
+            z-index: 50;
+            animation: popupIn 0.2s ease;
+        }
+
+        #buildingPopup.visible { display: block; }
+
+        @keyframes popupIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        #buildingPopup .popup-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.8rem;
+        }
+
+        #buildingPopup .popup-title {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1rem;
+            font-weight: 300;
+            color: var(--gold-lt);
+            letter-spacing: 0.08em;
+        }
+
+        #buildingPopup .popup-close {
+            background: none;
+            border: none;
+            color: var(--gold);
+            font-size: 1rem;
+            cursor: pointer;
+            line-height: 1;
+            padding: 0 0.2rem;
+        }
+
+        #buildingPopup .popup-close:hover { color: var(--gold-lt); }
+
+        #buildingPopup hr {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 0 0 0.8rem;
+        }
+
+        #buildingPopup .prop-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.6rem;
+            margin-bottom: 0.45rem;
+            line-height: 1.4;
+        }
+
+        #buildingPopup .prop-key {
+            font-size: 0.55rem;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: var(--gold);
+            flex-shrink: 0;
+            padding-top: 0.05rem;
+        }
+
+        #buildingPopup .prop-val {
+            font-size: 0.62rem;
+            color: var(--gold-lt);
+            text-align: right;
+            word-break: break-word;
+        }
+
+        /* ── Marker pulse ──────────────────────────────────────── */
+        .marker-outer {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1px solid var(--gold);
+            animation: pulse 2s infinite;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .marker-inner {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--gold);
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+
+            50% {
+                transform: scale(1.4);
+                opacity: 0.5;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="cesiumContainer"></div>
+
+    <!-- Intro -->
+    <div id="intro">
+        <h1>Atiker</h1>
+        <div class="sub">Sandhausen · Germany</div>
+        <button id="btnStart">Begin Journey</button>
+    </div>
+
+    <!-- Progress -->
+    <div id="progress"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+        <div class="hud-label">Office Location</div>
+        <div class="hud-name">Hauptstraße 98</div>
+        <hr class="hud-divider" />
+        <div class="hud-label">Coordinates</div>
+        <div class="hud-coords">49.34235° N &nbsp;|&nbsp; 8.65845° E</div>
+    </div>
+
+    <!-- Buildings toggle -->
+    <button id="btnBuildings">🏢 Buildings: ON</button>
+
+    <!-- Building popup -->
+    <div id="buildingPopup">
+        <div class="popup-header">
+            <span class="popup-title">Building</span>
+            <button class="popup-close" id="popupClose">✕</button>
+        </div>
+        <hr />
+        <div id="popupBody"></div>
+    </div>
+
+    <!-- 3D Tiles notice -->
+    <div id="tilesNotice">
+        <strong>⚑ LoD2 Setup Required</strong><br><br>
+        For real 3D roofs (saddle, hip, etc.):<br><br>
+        1. Download CityGML from<br>
+        &nbsp;&nbsp;<a href="https://opengeodata.lgl-bw.de" target="_blank">opengeodata.lgl-bw.de</a><br><br>
+        2. Upload to <a href="https://ion.cesium.com" target="_blank">Cesium ion</a><br><br>
+        3. Replace <code>YOUR_ASSET_ID</code><br>
+        &nbsp;&nbsp;in this file's JS config
+    </div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════════
+        //  CONFIG — edit these
+        // ═══════════════════════════════════════════════════════════════
+        const CONFIG = {
+            cesiumToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIzYzQxMWU4Ni04ZmM4LTQ2MmEtYTQ5MS02MzdhMGI4MTE0NjAiLCJpZCI6MjE3MzI3LCJpYXQiOjE3NDIzMTA0Njd9.4nIXNMSNMHgzBbyY2boT6x3PfU4w8l54w8TaJGPRxYY",
+            lod2AssetId: 4509975,                       // Cesium ion asset ID — original LoD2 tile
+            office: {
+                lng: 8.658450368727712,
+                lat: 49.34235292780383,
+                alt: 0,
+            },
+        };
+
+        // OpenStreetMap standard tiles
+        const BASEMAP_DE_URL =
+            "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+        // ═══════════════════════════════════════════════════════════════
+        //  INIT CESIUM
+        // ═══════════════════════════════════════════════════════════════
+        Cesium.Ion.defaultAccessToken = CONFIG.cesiumToken;
+
+        const viewer = new Cesium.Viewer("cesiumContainer", {
+            // We supply our own imagery — no Bing/ion base needed
+            imageryProvider: false,
+            baseLayerPicker: false,
+            geocoder: false,
+            homeButton: false,
+            sceneModePicker: false,
+            navigationHelpButton: false,
+            animation: false,
+            timeline: false,
+            fullscreenButton: false,
+            infoBox: false,
+            selectionIndicator: false,
+            creditContainer: document.createElement("div"), // suppress credits
+            terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+        });
+
+        const scene = viewer.scene;
+        const camera = viewer.camera;
+
+        // ── Atmosphere & lighting ──────────────────────────────────────
+        scene.globe.enableLighting = true;
+        scene.globe.atmosphereLightIntensity = 10.0;
+        scene.skyAtmosphere.show = true;
+        scene.fog.enabled = true;
+        scene.fog.density = 0.000025; // very light — won't obscure street-level buildings
+        scene.globe.showGroundAtmosphere = true;
+        // Keep depth testing off — flat ellipsoid terrain would clip the LoD2 building
+        scene.globe.depthTestAgainstTerrain = false;
+
+        // ── Imagery: basemap.de raster tiles ─────────────────────────
+        const basemapLayer = viewer.imageryLayers.addImageryProvider(
+            new Cesium.UrlTemplateImageryProvider({
+                url: BASEMAP_DE_URL,
+                credit: "© CartoDB © OpenStreetMap contributors",
+                minimumLevel: 0,
+                maximumLevel: 18,
+            })
+        );
+
+        // ── OSM Buildings (fallback while LoD2 not loaded) ────────────
+        // These are flat-topped, but better than nothing until LoD2 is set up
+        let osmTileset = null;
+        async function loadOsmBuildings() {
+            try {
+                osmTileset = await Cesium.Cesium3DTileset.fromUrl(
+                    "https://tile.googleapis.com/v1/3dtiles/root.json?key=YOUR_GOOGLE_MAPS_API_KEY",
+                    { show: false }
+                );
+            } catch {
+                // If Google Photorealistic 3D Tiles not available, skip
+            }
+        }
+
+        // ── LoD2 3D Tiles (real roof shapes from Cesium ion) ─────────
+        let lod2Tileset = null;
+        let lod2Loaded = false;
+
+        async function loadLoD2() {
+            if (!CONFIG.lod2AssetId) return;
+            try {
+                lod2Tileset = await Cesium.Cesium3DTileset.fromIonAssetId(CONFIG.lod2AssetId, {
+                    maximumScreenSpaceError: 8,
+                });
+
+                // Show only the 3 Atiker office building parts, hide everything else
+                lod2Tileset.style = new Cesium.Cesium3DTileStyle({
+                    show: "${feature['gml:id']} === 'DEBW_0010002tr2o' || " +
+                          "${feature['gml:id']} === 'DEBW_0010002tr2p' || " +
+                          "${feature['gml:id']} === 'DEBW_0010002tr2q'",
+                    color: "color('hsl(35, 30%, 72%)')",
+                });
+
+                viewer.scene.primitives.add(lod2Tileset);
+
+                // Ground the building — BW CityGML uses orthometric heights (DHHN)
+                // Sandhausen terrain ~101 m MSL + geoid undulation ~47 m = ~148 m above flat ellipsoid
+                const bs = lod2Tileset.boundingSphere;
+                const carto = Cesium.Cartographic.fromCartesian(bs.center);
+                const BW_HEIGHT_OFFSET = 148; // metres
+                const targetCenter = Cesium.Cartesian3.fromRadians(
+                    carto.longitude, carto.latitude, carto.height - BW_HEIGHT_OFFSET
+                );
+                const translation = Cesium.Cartesian3.subtract(
+                    targetCenter, bs.center, new Cesium.Cartesian3()
+                );
+                lod2Tileset.modelMatrix = Cesium.Matrix4.fromTranslation(translation);
+
+                lod2Loaded = true;
+                console.log(`✅ LoD2 loaded, center was at ${carto.height.toFixed(1)} m, grounded with -${BW_HEIGHT_OFFSET} m offset`);
+            } catch (e) {
+                console.warn("LoD2 load failed:", e.message);
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════
+        //  FLIGHT SEQUENCE
+        // ═══════════════════════════════════════════════════════════════
+        const { lng, lat } = CONFIG.office;
+
+        const STEPS = [
+            // 0 — Earth from space
+            {
+                label: "Earth",
+                destination: Cesium.Cartesian3.fromDegrees(10, 48, 12_000_000),
+                orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+                duration: 3,
+            },
+            // 1 — Europe
+            {
+                label: "Europe",
+                destination: Cesium.Cartesian3.fromDegrees(10, 50, 4_000_000),
+                orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+                duration: 3.5,
+            },
+            // 2 — Germany
+            {
+                label: "Germany",
+                destination: Cesium.Cartesian3.fromDegrees(9.5, 49.5, 900_000),
+                orientation: { heading: 0, pitch: -Math.PI / 2.2, roll: 0 },
+                duration: 3,
+            },
+            // 3 — Rhein-Neckar region — approach from east, looking west
+            {
+                label: "Rhein-Neckar",
+                destination: Cesium.Cartesian3.fromDegrees(lng + 0.06, lat, 90_000),
+                orientation: { heading: Cesium.Math.toRadians(270), pitch: Cesium.Math.toRadians(-55), roll: 0 },
+                duration: 3,
+            },
+            // 4 — Sandhausen — sharp swing south, looking north at the town
+            {
+                label: "Sandhausen",
+                destination: Cesium.Cartesian3.fromDegrees(lng - 0.002, lat - 0.012, 3_200),
+                orientation: { heading: Cesium.Math.toRadians(10), pitch: Cesium.Math.toRadians(-48), roll: 0 },
+                duration: 3.5,
+            },
+            // 5 — Close oblique view — building prominent, Hauptstraße visible below
+            {
+                label: "Hauptstraße",
+                destination: Cesium.Cartesian3.fromDegrees(lng - 0.0003, lat - 0.0018, 155),
+                orientation: { heading: Cesium.Math.toRadians(8), pitch: Cesium.Math.toRadians(-38), roll: 0 },
+                duration: 4.5,
+            },
+        ];
+
+        let stepIdx = 0;
+        let journeyDone = false;
+        const progressEl = document.getElementById("progress");
+        const hudEl = document.getElementById("hud");
+        const btnBuildings = document.getElementById("btnBuildings");
+        const tilesNotice = document.getElementById("tilesNotice");
+
+        function setProgress(text) {
+            progressEl.textContent = text;
+            progressEl.classList.add("visible");
+        }
+
+        function flyStep(idx) {
+            if (idx >= STEPS.length) {
+                onJourneyComplete();
+                return;
+            }
+            const s = STEPS[idx];
+            setProgress(s.label);
+
+            camera.flyTo({
+                destination: s.destination,
+                orientation: s.orientation,
+                duration: s.duration,
+                easingFunction: Cesium.EasingFunction.CUBIC_IN_OUT,
+                complete: () => flyStep(idx + 1),
+                cancel: () => onJourneyComplete(),
+            });
+        }
+
+        function onJourneyComplete() {
+            if (journeyDone) return;
+            journeyDone = true;
+
+            progressEl.classList.remove("visible");
+            hudEl.classList.add("visible");
+            btnBuildings.classList.add("visible");
+
+            // Show LoD2 notice if not yet set up
+            if (!CONFIG.lod2AssetId) {
+                tilesNotice.classList.add("visible");
+                setTimeout(() => tilesNotice.classList.remove("visible"), 12000);
+            }
+
+            // Enable free camera control immediately after flight lands
+            scene.screenSpaceCameraController.enableRotate = true;
+            scene.screenSpaceCameraController.enableTranslate = true;
+            scene.screenSpaceCameraController.enableZoom = true;
+            scene.screenSpaceCameraController.enableTilt = true;
+        }
+
+        // ═══════════════════════════════════════════════════════════════
+        //  UI INTERACTIONS
+        // ═══════════════════════════════════════════════════════════════
+        document.getElementById("btnStart").addEventListener("click", async () => {
+            const intro = document.getElementById("intro");
+            intro.classList.add("hidden");
+            setTimeout(() => intro.remove(), 900);
+
+            // Start at Earth view, then begin flight
+            camera.setView({
+                destination: Cesium.Cartesian3.fromDegrees(10, 48, 14_000_000),
+                orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+            });
+
+            // Load LoD2 in background during flight
+            loadLoD2();
+
+            setTimeout(() => {
+                progressEl.classList.add("visible");
+                flyStep(0);
+            }, 600);
+        });
+
+        let buildingsVisible = true;
+        btnBuildings.addEventListener("click", () => {
+            buildingsVisible = !buildingsVisible;
+            if (lod2Tileset) lod2Tileset.show = buildingsVisible;
+            if (osmTileset) osmTileset.show = buildingsVisible;
+            btnBuildings.textContent =
+                `🏢 Buildings: ${buildingsVisible ? "ON" : "OFF"}`;
+        });
+
+        // ── Building click popup ──────────────────────────────────
+        const buildingPopup = document.getElementById("buildingPopup");
+        const popupBody     = document.getElementById("popupBody");
+        let lastHighlighted = null;
+
+        document.getElementById("popupClose").addEventListener("click", () => {
+            buildingPopup.classList.remove("visible");
+            if (lastHighlighted) {
+                lastHighlighted.color = Cesium.Color.WHITE; // restore original colour
+                lastHighlighted = null;
+            }
+        });
+
+        viewer.screenSpaceEventHandler.setInputAction((click) => {
+            const picked = viewer.scene.pick(click.position);
+
+            // Restore previous highlight
+            if (lastHighlighted) {
+                lastHighlighted.color = Cesium.Color.WHITE;
+                lastHighlighted = null;
+            }
+
+            if (!(picked instanceof Cesium.Cesium3DTileFeature)) {
+                buildingPopup.classList.remove("visible");
+                return;
+            }
+
+            // Only respond to the 3 Atiker building parts
+            const ATIKER_IDS = new Set([
+                "DEBW_0010002tr2o", "DEBW_0010002tr2p", "DEBW_0010002tr2q"
+            ]);
+            const featureId = picked.getProperty("gml:id");
+            if (!ATIKER_IDS.has(featureId)) {
+                buildingPopup.classList.remove("visible");
+                return;
+            }
+
+            // Highlight clicked building
+            picked.color = Cesium.Color.fromCssColorString("#c9a96e").withAlpha(0.85);
+            lastHighlighted = picked;
+
+            // Curated attribute list for the Atiker office building
+            const ATTRS = [
+                { key: "gml:id",  label: "Feature ID" }, // DEBW_0010002tr2Q
+                { key: "bldg:measuredheight",   label: "Height",        unit: " m" },
+                { key: "bldg:rooftype",         label: "Roof Type",
+                  map: { "1000": "Flat", "2100": "Monopitch", "3100": "Gabled",
+                         "4000": "Hipped", "5000": "Flat/Terrace", "9999": "Unknown" } },
+                { key: "bldg:function",         label: "Function",
+                  map: { "31001_1123": "Office / Commercial" } },
+                { key: "Latitude",              label: "Latitude",      unit: "°" },
+                { key: "Longitude",             label: "Longitude",     unit: "°" },
+                { key: "Grundrissaktualitaet",  label: "Updated" },
+                { key: "core:creationdate",     label: "Created" },
+                { key: "Gemeindeschluessel",    label: "Municipality" },
+            ];
+
+            popupBody.innerHTML = ATTRS.map(({ key, label, unit = "", map }) => {
+                const raw = picked.getProperty(key);
+                if (raw === null || raw === undefined || raw === "") return "";
+                const display = (map && map[String(raw)]) ? map[String(raw)] : String(raw) + unit;
+                return `<div class="prop-row">
+                    <span class="prop-key">${label}</span>
+                    <span class="prop-val">${display}</span>
+                </div>`;
+            }).filter(Boolean).join("");
+
+            buildingPopup.classList.remove("visible"); // reset animation
+            void buildingPopup.offsetWidth;            // force reflow
+            buildingPopup.classList.add("visible");
+
+        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+        // Disable free-roam during intro flight; user interaction stops orbit and unlocks controls
+        scene.screenSpaceCameraController.enableRotate = false;
+        scene.screenSpaceCameraController.enableTranslate = false;
+        scene.screenSpaceCameraController.enableZoom = false;
+        scene.screenSpaceCameraController.enableTilt = false;
+
+    </script>
+</body>
+
+</html>
